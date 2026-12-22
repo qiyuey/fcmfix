@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,17 +20,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,16 +50,22 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Notifications
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.SearchBoxClear
+import top.yukonga.miuix.kmp.icon.symbol.SelectAll
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
@@ -98,11 +106,13 @@ fun FcmFixScreen(
     val navigation = rememberLiquidPagerNavigation(pager)
 
     val searchState = rememberTextFieldState()
-    var onlyFcm by rememberSaveable { mutableStateOf(false) }
+    var filterIndex by rememberSaveable { mutableIntStateOf(0) }
+    val filterMode = AppFilterMode.entries.getOrElse(filterIndex) { AppFilterMode.ALL }
 
+    val fcmCount = remember(state.apps) { state.apps.count { it.includeFcm } }
     val searchQuery = searchState.text.toString()
-    val filteredApps = remember(state.apps, state.config.allowList, searchQuery, onlyFcm) {
-        FcmAppFilter.filterAndSort(state.apps, state.config.allowList, searchQuery, onlyFcm)
+    val filteredApps = remember(state.apps, state.config.allowList, searchQuery, filterMode) {
+        FcmAppFilter.filterAndSort(state.apps, state.config.allowList, searchQuery, filterMode)
     }
 
     MiuixTheme(controller = themeController) {
@@ -117,6 +127,7 @@ fun FcmFixScreen(
 
         val appsIcon = remember { MiuixIcons.Symbol.Notifications.toImageVector(weight = SymbolWeights.Regular) }
         val settingsIcon = remember { MiuixIcons.Symbol.Settings.toImageVector(weight = SymbolWeights.Regular) }
+        val selectAllIcon = remember { MiuixIcons.Symbol.SelectAll.toImageVector(weight = SymbolWeights.Regular) }
 
         FloatingFcmNavigation(
             selected = navigation.selectedPage,
@@ -136,22 +147,41 @@ fun FcmFixScreen(
                 val scrollBehavior = MiuixScrollBehavior()
                 val glass = if (useHyperOsGlass) rememberGlassPage() else null
                 val title = if (page == 0) "fcmfix" else "设置"
+                val topBarActions: @Composable RowScope.() -> Unit = {
+                    if (page == 0 && fcmCount > 0) {
+                        IconButton(
+                            onClick = onSelectAllFcmApps,
+                            enabled = canMutateConfig,
+                            modifier = Modifier.padding(end = 8.dp),
+                        ) {
+                            Icon(
+                                imageVector = selectAllIcon,
+                                contentDescription = "全选含 FCM 应用",
+                                tint = if (canMutateConfig) {
+                                    MiuixTheme.colorScheme.onSurface
+                                } else {
+                                    MiuixTheme.colorScheme.disabledOnSecondaryVariant
+                                },
+                            )
+                        }
+                    }
+                }
 
                 Scaffold(
                     containerColor = MiuixTheme.colorScheme.surface,
                     topBar = {
                         if (glass != null) {
-                            glass.titleBar(title, scrollBehavior)
+                            glass.titleBar(title, scrollBehavior, topBarActions)
                         } else {
                             TopAppBar(
                                 title = title,
                                 color = MiuixTheme.colorScheme.surface,
                                 scrollBehavior = scrollBehavior,
+                                actions = topBarActions,
                             )
                         }
                     },
                 ) { padding ->
-                    // Horizontal safe-area insets are already owned by pageHorizontalMargin().
                     val contentPadding = PaddingValues(
                         start = pageMargin,
                         end = pageMargin,
@@ -176,12 +206,12 @@ fun FcmFixScreen(
                             contentPadding = contentPadding,
                             state = state,
                             canMutateConfig = canMutateConfig,
+                            fcmCount = fcmCount,
                             filteredApps = filteredApps,
                             searchState = searchState,
-                            onlyFcm = onlyFcm,
-                            onOnlyFcmChange = { onlyFcm = it },
+                            filterIndex = filterIndex,
+                            onFilterIndexChange = { filterIndex = it },
                             onToggleApp = onToggleApp,
-                            onSelectAllFcmApps = onSelectAllFcmApps,
                             onRefreshApps = onRefreshApps,
                             onRetryLoadConfig = onRetryLoadConfig,
                         )
@@ -226,25 +256,31 @@ private fun AppsTab(
     contentPadding: PaddingValues,
     state: FcmFixUiState,
     canMutateConfig: Boolean,
+    fcmCount: Int,
     filteredApps: List<AppEntry>,
     searchState: TextFieldState,
-    onlyFcm: Boolean,
-    onOnlyFcmChange: (Boolean) -> Unit,
+    filterIndex: Int,
+    onFilterIndexChange: (Int) -> Unit,
     onToggleApp: (String, Boolean) -> Unit,
-    onSelectAllFcmApps: () -> Unit,
     onRefreshApps: () -> Unit,
     onRetryLoadConfig: () -> Unit,
 ) {
-    val fcmCount = remember(state.apps) { state.apps.count { it.includeFcm } }
+    val searchIcon = remember { MiuixIcons.Symbol.Search.toImageVector(weight = SymbolWeights.Regular) }
+    val clearIcon = remember { MiuixIcons.Symbol.SearchBoxClear.toImageVector(weight = SymbolWeights.Regular) }
+    val enabledCount = remember(state.apps, state.config.allowList) {
+        state.apps.count { it.packageName in state.config.allowList }
+    }
+    val filterTabs = remember(state.apps.size, fcmCount, enabledCount) {
+        listOf("全部 ${state.apps.size}", "含 FCM $fcmCount", "已启用 $enabledCount")
+    }
 
     LazyColumn(
         modifier = modifier,
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(PageDesign.sectionGap),
     ) {
         if (!state.xposedStatus.connected) {
             item(key = "xposed_warning") {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(modifier = Modifier.fillMaxWidth().padding(bottom = PageDesign.sectionGap)) {
                     Column(
                         modifier = Modifier.padding(PageDesign.cardPadding),
                         verticalArrangement = Arrangement.spacedBy(PageDesign.relatedGap),
@@ -255,7 +291,7 @@ private fun AppsTab(
                             color = MiuixTheme.colorScheme.error,
                         )
                         Text(
-                            text = "请在 LSPosed 中启用 fcmfix 并勾选「系统框架」与「电量与性能」，然后重启设备。",
+                            text = "请在 LSPosed 中启用 fcmfix 并重启设备。",
                             style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -264,7 +300,7 @@ private fun AppsTab(
             }
         } else if (!state.configLoaded) {
             item(key = "config_retry") {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(modifier = Modifier.fillMaxWidth().padding(bottom = PageDesign.sectionGap)) {
                     Column(
                         modifier = Modifier.padding(PageDesign.cardPadding),
                         verticalArrangement = Arrangement.spacedBy(PageDesign.relatedGap),
@@ -275,7 +311,7 @@ private fun AppsTab(
                             color = MiuixTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "为避免覆盖已有白名单，配置加载完成前已暂时锁定修改。",
+                            text = "配置加载完成前已暂时锁定修改，避免覆盖已有白名单。",
                             style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -289,61 +325,49 @@ private fun AppsTab(
             }
         }
 
-        item(key = "summary_and_search") {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(PageDesign.cardPadding),
-                    verticalArrangement = Arrangement.spacedBy(PageDesign.relatedGap),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "已启用 ${state.config.allowList.size} 个应用",
-                                style = MiuixTheme.textStyles.title3,
-                                color = MiuixTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "检测到 $fcmCount 个含 FCM 接收器的应用",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        item(key = "search_bar") {
+            TextField(
+                state = searchState,
+                label = "搜索应用名或包名",
+                useLabelAsPlaceholder = true,
+                cornerRadius = 24.dp,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                leadingIcon = {
+                    Icon(
+                        imageVector = searchIcon,
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp).size(20.dp),
+                    )
+                },
+                trailingIcon = if (searchState.text.isNotEmpty()) {
+                    {
+                        IconButton(
+                            onClick = { searchState.clearText() },
+                            modifier = Modifier.padding(end = 4.dp).size(32.dp),
+                        ) {
+                            Icon(
+                                imageVector = clearIcon,
+                                contentDescription = "清除搜索",
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
-                        TextButton(
-                            text = "全选 FCM",
-                            onClick = onSelectAllFcmApps,
-                            enabled = canMutateConfig && fcmCount > 0,
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                        )
                     }
+                } else {
+                    null
+                },
+                modifier = Modifier.fillMaxWidth().padding(bottom = PageDesign.sectionGap),
+            )
+        }
 
-                    TextField(
-                        state = searchState,
-                        label = "搜索应用名或包名",
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "仅显示包含 FCM 的应用",
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurface,
-                        )
-                        Switch(
-                            checked = onlyFcm,
-                            onCheckedChange = onOnlyFcmChange,
-                        )
-                    }
-                }
-            }
+        item(key = "filter_tabs") {
+            TabRowWithContour(
+                tabs = filterTabs,
+                selectedTabIndex = filterIndex,
+                onTabSelected = onFilterIndexChange,
+                modifier = Modifier.fillMaxWidth().padding(bottom = PageDesign.sectionGap),
+            )
         }
 
         if (state.loadingApps) {
@@ -380,16 +404,32 @@ private fun AppsTab(
                     }
                 }
             }
-        } else {
-            item(key = "apps_title") {
-                PageSectionTitle("应用列表 (${filteredApps.size})", insidePage = true)
+        } else if (filteredApps.isEmpty()) {
+            item(key = "empty_filtered") {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "没有匹配的应用",
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
             }
-            items(filteredApps, key = { it.packageName }) { app ->
+        } else {
+            itemsIndexed(filteredApps, key = { _, app -> app.packageName }) { index, app ->
                 val checked = app.packageName in state.config.allowList
-                AppRowCard(
+                val isFirst = index == 0
+                val isLast = index == filteredApps.lastIndex
+                GroupedAppRow(
                     app = app,
                     checked = checked,
                     enabled = canMutateConfig,
+                    isFirst = isFirst,
+                    isLast = isLast,
                     onToggle = { onToggleApp(app.packageName, !checked) },
                 )
             }
@@ -398,13 +438,26 @@ private fun AppsTab(
 }
 
 @Composable
-private fun AppRowCard(
+private fun GroupedAppRow(
     app: AppEntry,
     checked: Boolean,
     enabled: Boolean,
+    isFirst: Boolean,
+    isLast: Boolean,
     onToggle: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    val shape = RoundedCornerShape(
+        topStart = if (isFirst) 16.dp else 0.dp,
+        topEnd = if (isFirst) 16.dp else 0.dp,
+        bottomStart = if (isLast) 16.dp else 0.dp,
+        bottomEnd = if (isLast) 16.dp else 0.dp,
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MiuixTheme.colorScheme.surfaceContainer),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -462,6 +515,11 @@ private fun AppRowCard(
                 checked = checked,
                 onCheckedChange = { onToggle() },
                 enabled = enabled,
+            )
+        }
+        if (!isLast) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = PageDesign.cardPadding + 52.dp, end = PageDesign.cardPadding),
             )
         }
     }

@@ -2,6 +2,7 @@ package com.kooritea.fcmfix.ui
 
 import android.content.Context
 import android.os.Build
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,7 +88,7 @@ fun supportsGlassEffects(): Boolean =
 
 class GlassPage(
     val capture: Modifier,
-    val titleBar: @Composable (String, ScrollBehavior) -> Unit,
+    val titleBar: @Composable (String, ScrollBehavior, @Composable RowScope.() -> Unit) -> Unit,
     val dropdown: @Composable (String, List<String>, Int, (Int) -> Unit) -> Unit,
 )
 
@@ -99,13 +100,14 @@ fun rememberGlassPage(): GlassPage {
     return remember(backdrop, style) {
         GlassPage(
             capture = Modifier.layerBackdrop(backdrop),
-            titleBar = { title, behavior ->
+            titleBar = { title, behavior, actions ->
                 GlassTopAppBar(
                     title = title,
                     scrollBehavior = behavior,
                     progressiveBlur = true,
                     backdrop = backdrop,
                     style = style,
+                    actions = actions,
                 )
             },
             dropdown = { title, items, selectedIndex, onSelect ->

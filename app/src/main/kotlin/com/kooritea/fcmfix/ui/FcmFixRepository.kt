@@ -36,6 +36,12 @@ data class XposedStatus(
     val apiVersion: Int = 0,
 )
 
+enum class AppFilterMode {
+    ALL,
+    FCM,
+    ENABLED,
+}
+
 object FcmAppFilter {
     private val fcmReceivers = setOf(
         "com.google.firebase.iid.FirebaseInstanceIdReceiver",
@@ -49,14 +55,20 @@ object FcmAppFilter {
         apps: List<AppEntry>,
         allowList: Set<String>,
         query: String,
-        onlyFcm: Boolean,
+        filterMode: AppFilterMode,
         locale: Locale = Locale.getDefault(),
     ): List<AppEntry> {
         val trimmed = query.trim().lowercase(locale)
         val collator = Collator.getInstance(locale)
         return apps
             .asSequence()
-            .filter { !onlyFcm || it.includeFcm || it.packageName in allowList }
+            .filter {
+                when (filterMode) {
+                    AppFilterMode.ALL -> true
+                    AppFilterMode.FCM -> it.includeFcm
+                    AppFilterMode.ENABLED -> it.packageName in allowList
+                }
+            }
             .filter {
                 trimmed.isEmpty() ||
                     it.name.lowercase(locale).contains(trimmed) ||

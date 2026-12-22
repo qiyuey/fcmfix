@@ -1,6 +1,7 @@
 package com.kooritea.fcmfix
 
 import com.kooritea.fcmfix.ui.AppEntry
+import com.kooritea.fcmfix.ui.AppFilterMode
 import com.kooritea.fcmfix.ui.FcmAppFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,7 +32,7 @@ class FcmAppFilterTest {
             apps = apps,
             allowList = setOf("com.a"),
             query = "",
-            onlyFcm = false,
+            filterMode = AppFilterMode.ALL,
             locale = Locale.US,
         )
         assertEquals(
@@ -41,29 +42,35 @@ class FcmAppFilterTest {
     }
 
     @Test
-    fun filtersByQueryAndOnlyFcmKeepingAllowedApps() {
+    fun filtersByModeAndQuery() {
         val apps = listOf(
             AppEntry("Telegram", "org.telegram.messenger", includeFcm = true, icon = null),
             AppEntry("Edge", "com.microsoft.emmx", includeFcm = false, icon = null),
             AppEntry("Notes", "com.notes", includeFcm = false, icon = null),
         )
-        val filtered = FcmAppFilter.filterAndSort(
+        val fcmOnly = FcmAppFilter.filterAndSort(
             apps = apps,
             allowList = setOf("com.microsoft.emmx"),
             query = "",
-            onlyFcm = true,
+            filterMode = AppFilterMode.FCM,
             locale = Locale.US,
         )
-        assertEquals(
-            listOf("com.microsoft.emmx", "org.telegram.messenger"),
-            filtered.map { it.packageName },
+        assertEquals(listOf("org.telegram.messenger"), fcmOnly.map { it.packageName })
+
+        val enabledOnly = FcmAppFilter.filterAndSort(
+            apps = apps,
+            allowList = setOf("com.microsoft.emmx"),
+            query = "",
+            filterMode = AppFilterMode.ENABLED,
+            locale = Locale.US,
         )
+        assertEquals(listOf("com.microsoft.emmx"), enabledOnly.map { it.packageName })
 
         val searched = FcmAppFilter.filterAndSort(
             apps = apps,
             allowList = emptySet(),
             query = "tele",
-            onlyFcm = false,
+            filterMode = AppFilterMode.ALL,
             locale = Locale.US,
         )
         assertEquals(listOf("org.telegram.messenger"), searched.map { it.packageName })
