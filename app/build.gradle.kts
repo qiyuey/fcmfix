@@ -80,18 +80,18 @@ android {
 
 kotlin {
     compilerOptions {
+        allWarningsAsErrors.set(true)
         jvmTarget.set(JvmTarget.JVM_26)
     }
 }
 
 dependencies {
     compileOnly("io.github.libxposed:api:$libxposedVersion")
-    implementation("io.github.libxposed:interface:$libxposedVersion")
     implementation("io.github.libxposed:service:$libxposedVersion")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
-    implementation("androidx.core:core-ktx:1.19.1")
-    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
     implementation("org.jetbrains.compose.foundation:foundation:1.13.0")
 
     implementation("top.yukonga.miuix.kmp:miuix-icons-symbol-android:$miuixVersion")

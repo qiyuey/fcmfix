@@ -5,7 +5,7 @@ pluginManagement {
             mavenCentral()
         }
         dependencies {
-            classpath("com.android.tools:r8:9.6.2")
+            classpath("com.android.tools:r8:9.6.3")
         }
     }
     repositories {
