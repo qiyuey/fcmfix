@@ -3,12 +3,13 @@ package com.kooritea.fcmfix.xposed;
 import android.os.Build;
 import android.service.notification.NotificationListenerService;
 
-import java.lang.reflect.Method;
 import com.kooritea.fcmfix.libxposed.XC_MethodHook;
 import com.kooritea.fcmfix.libxposed.XposedBridge;
 import com.kooritea.fcmfix.libxposed.XposedHelpers;
 
-public class KeepNotification extends XposedModule{
+import java.lang.reflect.Method;
+
+public class KeepNotification extends XposedModule {
 
     public KeepNotification(ClassLoader classLoader) {
         super(classLoader);
@@ -18,78 +19,51 @@ public class KeepNotification extends XposedModule{
             printLog("No Such Method com.android.server.notification.NotificationManagerService.cancelAllNotificationsInt");
         }
     }
-    
+
     protected void startHook() throws NoSuchMethodError, XposedHelpers.ClassNotFoundError {
-        Class<?> clazz = XposedHelpers.findClass("com.android.server.notification.NotificationManagerService",classLoader);
-        final Method[] declareMethods = clazz.getDeclaredMethods();
+        Class<?> clazz = XposedHelpers.findClass("com.android.server.notification.NotificationManagerService", classLoader);
         Method targetMethod = null;
-        for(Method method : declareMethods){
-            if("cancelAllNotificationsInt".equals(method.getName())){
-                if(targetMethod == null || targetMethod.getParameterTypes().length < method.getParameterTypes().length){
+        for (Method method : clazz.getDeclaredMethods()) {
+            if ("cancelAllNotificationsInt".equals(method.getName())) {
+                if (targetMethod == null || targetMethod.getParameterTypes().length < method.getParameterTypes().length) {
                     targetMethod = method;
                 }
             }
         }
-        if(targetMethod != null){
-            int pkg_args_index = 0;
-            int reason_args_index = 0;
-            if(Build.VERSION.SDK_INT == 30){
-                pkg_args_index = 2;
-                reason_args_index = 8;
-            }
-            if(Build.VERSION.SDK_INT == 31){
-                pkg_args_index = 2;
-                reason_args_index = 8;
-            }
-            if(Build.VERSION.SDK_INT == 32){
-                pkg_args_index = 2;
-                reason_args_index = 8;
-            }
-            if(Build.VERSION.SDK_INT == 33){
-                pkg_args_index = 2;
-                reason_args_index = 8;
-            }
-            if(Build.VERSION.SDK_INT == 34){
-                if(targetMethod.getParameterTypes().length == 10){
-                    pkg_args_index = 2;
-                    reason_args_index = 8;
-                }else if(targetMethod.getParameterTypes().length == 8){
-                    pkg_args_index = 2;
-                    reason_args_index = 7;
-                }
-            }
-            if(Build.VERSION.SDK_INT == 35){
-                pkg_args_index = 2;
-                reason_args_index = 7;
-            }
-            if(Build.VERSION.SDK_INT > 35){
-                pkg_args_index = 2;
-                reason_args_index = 7;
-            }
-            if(pkg_args_index == 0 || reason_args_index == 0){
-                throw new NoSuchMethodError();
-            }
-            int finalPkg_args_index = pkg_args_index;
-            int finalReason_args_index = reason_args_index;
-            XposedBridge.hookMethod(targetMethod,new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    if(!isBootComplete){
-                        return;
-                    }
-                    if(getBooleanConfig("disableAutoCleanNotification",false) && targetIsAllow((String) param.args[finalPkg_args_index])){
-                        int reason = (int)param.args[finalReason_args_index];
-                        if(reason == NotificationListenerService.REASON_PACKAGE_CHANGED){
-                            param.setResult(null);
-                        }
-                        if(reason == 10020 || reason == 10021){ // cos15/oos15
-                            param.setResult(null);
-                        }
-                    }
-                }
-            });
-        }else{
+        if (targetMethod == null) {
             throw new NoSuchMethodError();
         }
+        Class<?>[] paramTypes = targetMethod.getParameterTypes();
+        int pkgArgsIndex = 2;
+        int reasonArgsIndex;
+        if (Build.VERSION.SDK_INT >= 35) {
+            reasonArgsIndex = 7;
+        } else if (Build.VERSION.SDK_INT == 34) {
+            reasonArgsIndex = paramTypes.length == 8 ? 7 : 8;
+        } else {
+            reasonArgsIndex = 8;
+        }
+        if (pkgArgsIndex >= paramTypes.length || reasonArgsIndex >= paramTypes.length
+                || paramTypes[pkgArgsIndex] != String.class || paramTypes[reasonArgsIndex] != int.class) {
+            throw new NoSuchMethodError();
+        }
+        final int finalPkgArgsIndex = pkgArgsIndex;
+        final int finalReasonArgsIndex = reasonArgsIndex;
+        XposedBridge.hookMethod(targetMethod, new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                if (!isBootComplete || param.args.length <= Math.max(finalPkgArgsIndex, finalReasonArgsIndex)) {
+                    return;
+                }
+                if (!(param.args[finalPkgArgsIndex] instanceof String pkg) || !(param.args[finalReasonArgsIndex] instanceof Integer reason)) {
+                    return;
+                }
+                if (getBooleanConfig("disableAutoCleanNotification", false) && targetIsAllow(pkg)) {
+                    if (reason == NotificationListenerService.REASON_PACKAGE_CHANGED || reason == 10020 || reason == 10021) {
+                        param.setResult(null);
+                    }
+                }
+            }
+        });
     }
 }

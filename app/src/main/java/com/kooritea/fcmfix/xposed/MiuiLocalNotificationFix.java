@@ -1,49 +1,67 @@
 package com.kooritea.fcmfix.xposed;
 
-import java.lang.reflect.Method;
 import com.kooritea.fcmfix.libxposed.XC_MethodHook;
 import com.kooritea.fcmfix.libxposed.XposedBridge;
 import com.kooritea.fcmfix.libxposed.XposedHelpers;
 
-public class MiuiLocalNotificationFix extends XposedModule  {
+import java.lang.reflect.Method;
+
+public class MiuiLocalNotificationFix extends XposedModule {
+
+    private static final String[] CANDIDATE_CLASSES = {
+            "com.android.server.notification.NotificationManagerServiceInjector",
+            "com.android.server.notification.NotificationManagerServiceImpl",
+    };
 
     public MiuiLocalNotificationFix(ClassLoader classLoader) {
         super(classLoader);
         this.startHook();
     }
 
-    protected void startHook(){
-        try{
-            Class<?> clazz;
-            try{
-                clazz = XposedHelpers.findClass("com.android.server.notification.NotificationManagerServiceInjector",classLoader);
-            } catch (XposedHelpers.ClassNotFoundError e) {
-                clazz = XposedHelpers.findClass("com.android.server.notification.NotificationManagerServiceImpl",classLoader);
-            }
-            final Method[] declareMethods = clazz.getDeclaredMethods();
+    protected void startHook() {
+        try {
             Method targetMethod = null;
-            for(Method method : declareMethods){
-                if("isAllowLocalNotification".equals(method.getName()) || "isDeniedLocalNotification".equals(method.getName())){
-                    targetMethod = method;
+            for (String className : CANDIDATE_CLASSES) {
+                Class<?> clazz = XposedHelpers.findClassIfExists(className, classLoader);
+                if (clazz == null) {
+                    continue;
+                }
+                for (Method method : clazz.getDeclaredMethods()) {
+                    if (!"isAllowLocalNotification".equals(method.getName())
+                            && !"isDeniedLocalNotification".equals(method.getName())) {
+                        continue;
+                    }
+                    Class<?>[] params = method.getParameterTypes();
+                    if ((method.getReturnType() == boolean.class || method.getReturnType() == Boolean.class)
+                            && params.length > 3
+                            && params[3] == String.class) {
+                        targetMethod = method;
+                        break;
+                    }
+                }
+                if (targetMethod != null) {
                     break;
                 }
             }
-            if(targetMethod != null){
-                Method finalTargetMethod = targetMethod;
-                XposedBridge.hookMethod(targetMethod,new XC_MethodHook() {
+            if (targetMethod != null) {
+                final boolean allowResult = "isAllowLocalNotification".equals(targetMethod.getName());
+                XposedBridge.hookMethod(targetMethod, new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam methodHookParam) {
-                        if(targetIsAllow((String)methodHookParam.args[3])){
-                            methodHookParam.setResult("isAllowLocalNotification".equals(finalTargetMethod.getName()));
+                        if (methodHookParam.hasThrowable()) {
+                            return;
+                        }
+                        if (methodHookParam.args.length > 3 && methodHookParam.args[3] instanceof String pkg && targetIsAllow(pkg)) {
+                            methodHookParam.setResult(allowResult);
                         }
                     }
                 });
-            }else{
-                printLog("Not found [isAllowLocalNotification/isDeniedLocalNotification] in com.android.server.notification.[NotificationManagerServiceInjector/NotificationManagerServiceImpl]");
+                printLog("MiuiLocalNotificationFix: hooked " + targetMethod.getDeclaringClass().getName() + "." + targetMethod.getName());
+            } else {
+                printLog("MiuiLocalNotificationFix: no compatible local notification hook found, skipping");
             }
-        }catch (XposedHelpers.ClassNotFoundError e){
-            printLog("Not found [isAllowLocalNotification/isDeniedLocalNotification] in com.android.server.notification.[NotificationManagerServiceInjector/NotificationManagerServiceImpl]");
+        } catch (Throwable e) {
+            printLog("MiuiLocalNotificationFix hook error: " + e.getMessage());
         }
-
     }
 }

@@ -98,7 +98,7 @@ public class OplusProxyFix extends XposedModule {
 
     private static int getTargetUidFromPackageName(String packageName) {
         // Convert package name to UID
-        if (packageName != null) {
+        if (packageName != null && context != null) {
             try {
                 PackageManager pm = context.getPackageManager();
                 return pm.getPackageUid(packageName, 0);
