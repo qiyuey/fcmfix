@@ -89,6 +89,7 @@ class BroadcastFix(classLoader: ClassLoader) : XposedModule(classLoader) {
                             intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                             printLog("Send Forced Start Broadcast: $target", true)
                             OplusProxyFix.unfreeze(target)
+                            HyperOsGreezeFix.unfreeze(target)
                         }
                     }
                 }

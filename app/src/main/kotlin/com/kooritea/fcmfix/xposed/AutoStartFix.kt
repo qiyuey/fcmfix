@@ -111,6 +111,21 @@ class AutoStartFix(classLoader: ClassLoader) : XposedModule(classLoader) {
                         val target = extractTargetPackage(intent)
                         if (targetIsAllow(target) && isFCMIntent(intent)) {
                             printLog("BroadcastQueueModernStubImpl.checkReceiverIfRestricted package_name: $target", true)
+                            val app = param.args.getOrNull(2)
+                            val uid = if (app != null) {
+                                try {
+                                    (XposedHelpers.getObjectField(app, "uid") as? Int) ?: 0
+                                } catch (_: Throwable) {
+                                    0
+                                }
+                            } else {
+                                0
+                            }
+                            if (uid > 0) {
+                                HyperOsGreezeFix.unfreezeUid(uid, target)
+                            } else {
+                                HyperOsGreezeFix.unfreeze(target)
+                            }
                             param.result = false
                         }
                     }

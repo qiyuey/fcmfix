@@ -3,6 +3,7 @@ package com.kooritea.fcmfix
 import com.kooritea.fcmfix.libxposed.XposedBridge
 import com.kooritea.fcmfix.xposed.AutoStartFix
 import com.kooritea.fcmfix.xposed.BroadcastFix
+import com.kooritea.fcmfix.xposed.HyperOsGreezeFix
 import com.kooritea.fcmfix.xposed.KeepNotification
 import com.kooritea.fcmfix.xposed.MiuiLocalNotificationFix
 import com.kooritea.fcmfix.xposed.OplusProxyFix
@@ -31,6 +32,9 @@ class XposedMain : io.github.libxposed.api.XposedModule() {
 
         XposedBridge.log("[fcmfix] start hook OplusProxyFix")
         OplusProxyFix(classLoader)
+
+        XposedBridge.log("[fcmfix] start hook HyperOsGreezeFix")
+        HyperOsGreezeFix(classLoader)
     }
 
     override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {

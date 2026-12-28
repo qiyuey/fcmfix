@@ -22,7 +22,7 @@ android {
         applicationId = "com.kooritea.fcmfix"
         minSdk = 29
         targetSdk = 37
-        versionCode = 54
+        versionCode = 55
         versionName = "1.0.0-qiyuey"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
