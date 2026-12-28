@@ -27,9 +27,17 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val unifiedKeystore = file("${System.getProperty("user.home")}/.android/debug.keystore")
     val localKeystore = rootProject.file(".local/fcmfix.keystore")
     signingConfigs {
-        if (localKeystore.exists()) {
+        if (unifiedKeystore.exists()) {
+            create("local") {
+                storeFile = unifiedKeystore
+                storePassword = System.getenv("FCMFIX_STORE_PASSWORD") ?: "android"
+                keyAlias = System.getenv("FCMFIX_KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword = System.getenv("FCMFIX_KEY_PASSWORD") ?: "android"
+            }
+        } else if (localKeystore.exists()) {
             create("local") {
                 storeFile = localKeystore
                 storePassword = System.getenv("FCMFIX_STORE_PASSWORD") ?: "fcmfix-local"
